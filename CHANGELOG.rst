@@ -3,6 +3,55 @@
 Changelog
 =========
 
+Version 1.6.0 (2026-12-08)
+==========================
+
+Added
+-----
+
+* **Individual-based model (IBM) simulator sub-package** -- ``epimodels.ibm``:
+  an extensible base for individual-based counterparts of models in
+  ``epimodels`` and integration with synthetic populations over real geographic
+  spaces:
+
+  * **Population & spatial adapters** (``epimodels.ibm.population``):
+    Structure-of-Arrays ``Population``, ``SpatialInfo``, and
+    ``SyntheticPopulationProtocol`` with duck-typed ``pandas.DataFrame`` and
+    ``geopandas.GeoDataFrame`` adapters (point coordinate and CRS extraction,
+    Euclidean and Haversine distances, contiguous group/zone encoding with
+    missing-membership support).
+  * **Pluggable contact & spatial mixing** (``epimodels.ibm.mixing``):
+    ``WellMixed``, ``GroupMixing``, ``SpatialKernelMixing`` (individual
+    Euclidean/Haversine ``cKDTree`` cutoffs and zone-level kernels),
+    ``MobilityMatrixMixing`` (dense/sparse origin-destination commuting),
+    ``NetworkMixing`` (sparse CSR), and ``MultiLayerMixing`` with time-varying
+    schedules.
+  * **Declarative disease rules & dwell times** (``epimodels.ibm.rules``):
+    ``TransmissionRule`` and ``ProgressionRule`` (branching, competing risks,
+    cumulative counters) with ``ExponentialDwell``, ``FixedDwell``,
+    ``GammaDwell``, ``WeibullDwell``, and ``CallableDwell``.
+  * **Dual simulation engines** (``epimodels.ibm.engines``):
+    vectorized ``DiscreteTimeEngine`` and continuous-time ``EventDrivenEngine``
+    (Gillespie hazards + min-heap scheduled dwell exits and exact intervention
+    boundaries), producing ``IBMTrajectory`` with optional ``EventLog``
+    transmission trees (generation intervals, secondary cases, empirical
+    :math:`R_t`), zone-stratified traces, and individual state snapshots.
+  * **Interventions** (``epimodels.ibm.interventions``):
+    ``ParameterIntervention``, ``LayerIntervention``,
+    ``IsolationIntervention``, and pulse/continuous ``VaccinationIntervention``
+    with demographic/spatial targeting.
+  * **Base & built-in models** (``epimodels.ibm.base``, ``epimodels.ibm.models``):
+    ``IBMModel(BaseModel)`` with multi-replicate serial/parallel execution and
+    built-in ``SIR``, ``SIS``, ``SIRS``, ``SEIR``, and ``SEQIAHR`` models,
+    registered in ``epimodels.registry`` under family ``"ibm"`` and supported
+    by ``epimodels.io`` serialization.
+
+Changed
+-------
+
+* Dependencies: ``tornado``, ``soupsieve``, ``certifi``, ``nbconvert``,
+  ``pillow``, and ``notebook`` bumped in the lockfile (dependabot #46-#48, #50-#52)
+
 Version 1.5.0 (2026-10-22)
 ==========================
 
