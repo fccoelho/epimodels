@@ -39,10 +39,17 @@ __all__ = [
 ]
 
 # Lookup precedence when family="any" and the name exists in several families.
-FAMILY_PRECEDENCE = ("continuous", "discrete", "stochastic", "network", "custom")
+FAMILY_PRECEDENCE = ("continuous", "discrete", "stochastic", "network", "ibm", "custom")
 
 # Base classes that should not be registered as models themselves.
-_BASE_CLASS_NAMES = {"BaseModel", "ContinuousModel", "DiscreteModel", "CTMCModel", "NetworkModel"}
+_BASE_CLASS_NAMES = {
+    "BaseModel",
+    "ContinuousModel",
+    "DiscreteModel",
+    "CTMCModel",
+    "NetworkModel",
+    "IBMModel",
+}
 
 _BUILTIN_MODULES: dict[str, list[str]] = {
     "continuous": [
@@ -52,6 +59,7 @@ _BUILTIN_MODULES: dict[str, list[str]] = {
     "discrete": ["epimodels.discrete.models"],
     "stochastic": ["epimodels.stochastic.CTMC.models"],
     "network": ["epimodels.network"],
+    "ibm": ["epimodels.ibm.models"],
 }
 
 _REGISTRY: dict[str, dict[str, type[BaseModel]]] = {}

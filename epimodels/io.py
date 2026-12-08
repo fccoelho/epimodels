@@ -39,7 +39,7 @@ SCHEMA_KEY = "epimodels_model"
 
 def _family_of(model: BaseModel) -> str:
     module = type(model).__module__
-    for family in ("continuous", "discrete", "stochastic"):
+    for family in ("continuous", "discrete", "stochastic", "ibm"):
         if f"epimodels.{family}" in module:
             return family
     return "custom"

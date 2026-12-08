@@ -46,13 +46,21 @@ class TestGetModel:
 
         assert get_model("SIR", family="stochastic") is CTMCSIR
 
+    def test_ibm_family(self):
+        from epimodels.ibm.models import SEQIAHR as IBMSEQIAHR
+        from epimodels.ibm.models import SIR as IBMSIR
+
+        assert get_model("SIR", family="ibm") is IBMSIR
+        assert get_model("SEQIAHR", family="ibm") is IBMSEQIAHR
+
 
 class TestListModels:
     def test_lists_all_families(self):
         listing = list_models()
-        for family in ("continuous", "discrete", "stochastic"):
+        for family in ("continuous", "discrete", "stochastic", "ibm"):
             assert family in listing
             assert "SIR" in listing[family]
+        assert {"SIR", "SIS", "SIRS", "SEIR", "SEQIAHR"}.issubset(listing["ibm"])
 
     def test_single_family(self):
         listing = list_models(family="discrete")

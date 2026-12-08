@@ -7,6 +7,7 @@ import pytest
 
 from epimodels.continuous import SIR as ContinuousSIR
 from epimodels.discrete import SIR as DiscreteSIR
+from epimodels.ibm import SIR as IBMSIR
 from epimodels.io import (
     load_model,
     model_from_dict,
@@ -39,6 +40,7 @@ class TestModelToDict:
         assert model_to_dict(run_continuous())["family"] == "continuous"
         assert model_to_dict(DiscreteSIR())["family"] == "discrete"
         assert model_to_dict(CTMCSIR())["family"] == "stochastic"
+        assert model_to_dict(IBMSIR())["family"] == "ibm"
 
     def test_json_serializable(self):
         m = run_continuous()
@@ -80,6 +82,14 @@ class TestModelFromDict:
         m([990, 10, 0], [0, 50], 1000, PARAMS, reps=2, seed=1)
         clone = model_from_dict(model_to_dict(m, include_traces=True))
         assert isinstance(clone, CTMCSIR)
+        np.testing.assert_allclose(clone.traces["I"], m.traces["I"])
+
+    def test_roundtrip_ibm(self):
+        m = IBMSIR()
+        m([190, 10, 0], [0, 30], 200, {"beta": 0.4, "gamma": 0.1}, reps=2, seed=1)
+        clone = model_from_dict(model_to_dict(m, include_traces=True))
+        assert isinstance(clone, IBMSIR)
+        assert clone.param_values == m.param_values
         np.testing.assert_allclose(clone.traces["I"], m.traces["I"])
 
     def test_restored_clone_is_runnable(self):
