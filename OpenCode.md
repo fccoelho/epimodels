@@ -1,5 +1,12 @@
 # OpenCode Guidelines for epimodels
 
+## Agent Skill
+- A reusable agent skill for operating this library lives in
+  [`skills/epimodels-dev/SKILL.md`](skills/epimodels-dev/SKILL.md) (standard Agent
+  Skills layout). Load it with the `skill` tool (`@epimodels-dev`) before building,
+  simulating, or fitting models. It covers model selection, simulation (ODE,
+  discrete, CTMC, IBM, network, SDE), fitting, R0/Rt analysis, and serialization.
+
 ## Build/Test Commands
 - Install: `pip install -e .`
 - Run all tests: `pytest`

@@ -1,11 +1,11 @@
 ---
 name: epimodels-dev
 description: |
-  Guide for building, simulating, and analyzing epidemiological models with the epimodels Python library. Covers choosing built-in models (SIR, SEIR, SEQIAHR, multi-strain, vector-borne...), writing custom models, ODE/discrete/CTMC/SDE/network simulation, solver backends, parameter fitting (MLE and Bayesian DE-MCMC), R0 and symbolic analysis, Rt estimation, intervention scenarios, uncertainty ensembles, and model serialization.
-  Use when: creating epidemic models, simulating disease dynamics, fitting models to incidence data, estimating R0/Rt, running intervention scenarios, uncertainty/bayesian analysis, or debugging epimodels code.
+  Guide for building, simulating, and analyzing epidemiological models with the epimodels Python library. Covers choosing built-in models (SIR, SEIR, SEQIAHR, multi-strain, vector-borne, age-structured, individual-based...), writing custom models, ODE/discrete/CTMC/SDE/network/IBM simulation, solver backends, parameter fitting (MLE and Bayesian DE-MCMC), R0 and symbolic analysis, Rt estimation, intervention scenarios, uncertainty ensembles, and model serialization.
+  Use when: creating epidemic models, simulating disease dynamics, fitting models to incidence data, estimating R0/Rt, running intervention scenarios, uncertainty/bayesian analysis, individual-based/synthetic-population simulation, or debugging epimodels code.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
   category: scientific-computing
   sources:
     - epimodels source (github.com/fccoelho/epimodels)
@@ -16,7 +16,8 @@ metadata:
 
 Practical guide for the `epimodels` library (Python >= 3.12). It provides deterministic
 models in continuous (ODE) and discrete (difference-equation) time, stochastic CTMC
-models, network models, SDEs, fitting/inference, and symbolic analysis.
+models, network models, individual-based models (IBM) over synthetic populations,
+SDEs, fitting/inference, and symbolic analysis.
 
 ## Quick Reference
 
@@ -28,6 +29,9 @@ models, network models, SDEs, fitting/inference, and symbolic analysis.
 | Discrete models | `from epimodels.discrete.models import SIR, SEIR, Influenza, ...` |
 | CTMC models | `from epimodels.stochastic.CTMC import SIR, ...` |
 | Network models | `from epimodels.network import NetworkSIR, NetworkSIS` |
+| Individual-based models | `from epimodels.ibm import SIR, Population, WellMixed, GroupMixing, ...` |
+| Age-structured model | `from epimodels.continuous import AgeStructuredSEIR` |
+| Contact matrices | `from epimodels.tools.contact_matrix import polymod_like_contact_matrix, enforce_reciprocity, check_reciprocity, aggregate_contact_matrix, age_group_labels` |
 | Model registry | `from epimodels import get_model, list_models` |
 | Solvers | `from epimodels.solvers import ScipySolver, DiffraxSolver` |
 | Fitting (MLE) | `from epimodels.fitting import fit_model, Dataset, ModelFitter, ParameterSpec` |
@@ -48,6 +52,8 @@ models, network models, SDEs, fitting/inference, and symbolic analysis.
 | Data reported at fixed intervals (daily/weekly), simple setup | Discrete (`epimodels.discrete`) |
 | Small populations, extinction/stochastic effects matter | CTMC Gillespie (`epimodels.stochastic.CTMC`) |
 | Explicit contact structure / heterogeneity | Network (`NetworkSIR`, `NetworkSIS`) |
+| Individual heterogeneity, synthetic populations, spatial structure, per-individual interventions | IBM (`epimodels.ibm`) |
+| Age-dependent contact patterns (childhood infections, vaccination programmes) | `AgeStructuredSEIR` + `tools.contact_matrix` |
 | Demographic noise around ODE dynamics, many trajectories | SDE (`SDEModel`, requires `[jax]` extra) |
 | Parameter uncertainty propagation | Ensembles (`simulate_ensemble`) |
 
@@ -58,7 +64,8 @@ Discover models programmatically — prefer this over hardcoding lists:
 ```python
 from epimodels import get_model, list_models
 
-print(list_models())                      # {'continuous': [...], 'discrete': [...], ...}
+print(list_models())   # {'continuous': [...], 'discrete': [...], 'stochastic': [...],
+                       #  'network': [...], 'ibm': [...], 'custom': [...]}
 SIR = get_model("SIR", family="continuous")  # returns the CLASS, not an instance
 model = SIR()
 ```
@@ -67,10 +74,16 @@ Continuous: `SIR`, `SIS`, `SIRS`, `SEIR`, `SEQIAHR` (COVID-like, 8 compartments)
 `Dengue4Strain` (49 compartments), `SIR2Strain`, `SIRSEI`/`SIRSEIData` (malaria,
 climate-forced), `SEIRS_SEI` (vector-borne), `SIRSNonAutonomous` (time-dependent
 params as callables), `NeipelHeterogeneousSIR`, `EbolaSEIHFRV`, `SIR1D`,
-`SISLogistic`.
+`SISLogistic`, `AgeStructuredSEIR` (age-structured MSEIR, 5A compartments).
 
 Discrete: `SIR`, `SIS`, `SIRS`, `SEIR`, `SEIS`, `SIpRpS`, `SIpR`, `SEIpRpS`,
 `SEIpR`, `SEQIAHR`, `Influenza` (age-structured, 20 compartments).
+
+Individual-based: `SIR`, `SIS`, `SIRS`, `SEIR`, `SEQIAHR` (from `epimodels.ibm`).
+
+CTMC: `SIR`, `SIS`, `SIRS`, `SEIR`.
+
+Network: `NetworkSIR`, `NetworkSIS`.
 
 Before writing a custom model, check whether a built-in fits — inspect
 `model.state_variables`, `model.parameters`, and `repr(model)` (renders a Mermaid
@@ -104,6 +117,30 @@ df = model.to_dataframe()  # requires epimodels[dataframe]
   `epimodels.exceptions.ValidationError`. All values must be non-negative.
 - Sum of inits must not exceed `totpop` (small tolerance allowed).
 - Non-autonomous models (`SIRSNonAutonomous`) accept callables for parameters.
+
+### Age-Structured MSEIR (`AgeStructuredSEIR`)
+
+Age-structured SEIR with a maternally-immune compartment (M), an ageing chain,
+optional demography and routine vaccination; force of infection uses a POLYMOD-type
+contact matrix. Built-in default: 21 age groups (5A = 105 state variables).
+
+```python
+from epimodels.continuous import AgeStructuredSEIR
+
+model = AgeStructuredSEIR()
+pop = [2.5e6] + [2.6e6] * 4 + [13e6] * 15 + [3e6]   # per age group; sum ~ 21 groups
+beta = model.scale_beta_for_r0(12.0, gamma=0.1, population=pop)  # calibrate beta for target R0
+inits = model.initial_conditions(pop, infectious=[10.0] + [0.0] * 20)
+model(inits, [0, 3650], sum(pop), {"beta": beta, "epsilon": 0.125, "gamma": 0.125})
+model.R0  # 12.0
+```
+
+Contact-matrix helpers (`epimodels.tools.contact_matrix`):
+`polymod_like_contact_matrix(...)`, `enforce_reciprocity(C, pop)` (impose the
+detailed-balance condition), `check_reciprocity(C, pop)`,
+`aggregate_contact_matrix(...)`, `age_group_labels(age_bounds)`,
+`DEFAULT_AGE_BOUNDS`. A usable contact matrix must satisfy reciprocity —
+validate before simulating.
 
 ### Solver Backends
 
@@ -146,6 +183,77 @@ model.plot_traces()
 ```
 
 Inits must be integers; `reps` replicates are run in parallel with `n_jobs > 1`.
+Solver is `GillespieSolver()` (exact SSA) by default; for large populations pass
+`solver=TauLeapingSolver(tau=0.05)` to the model call for approximate tau-leaping.
+
+### Individual-Based Models (IBM)
+
+Agent-level counterparts of the compartmental models, supporting synthetic
+populations (optionally georeferenced), layered mixing, dwell-time distributions,
+and per-individual interventions. Same call convention as other families, plus
+`reps`/`seed`; replicates give stochastic ensemble statistics.
+
+```python
+from epimodels.ibm import SIR, DiscreteTimeEngine, EventDrivenEngine
+
+model = SIR()   # zero-arg like other families; defaults: WellMixed, DiscreteTimeEngine(dt=1.0)
+model.simulate([490, 10, 0], [0, 40], 500, {"beta": 0.35, "gamma": 0.1},
+               reps=4, seed=42)                 # inits are INDIVIDUAL counts, integers
+model.R0                                        # 3.5 (BetaGammaR0Mixin)
+model.summary()   # reps, n_individuals, peak_I_mean, peak_I_ci, extinction_probability
+model.get_mean(); model.get_variance(); model.get_quantiles([0.1, 0.5, 0.9])
+model.get_replicate(0)                          # single realization
+model.plot_traces()                             # ensemble bands
+```
+
+Engines: `DiscreteTimeEngine(dt=1.0)` (default) or `EventDrivenEngine()`
+(`SIRS(engine=EventDrivenEngine())`).
+
+**Populations** — pass `population=` to the constructor; when omitted a
+homogeneous population of size `totpop` is created:
+
+```python
+from epimodels.ibm import Population, MultiLayerMixing, GroupMixing
+
+pop = Population.uniform(100, age=30, susceptibility=np.linspace(0.5, 1.5, 100))
+pop = Population.from_arrays(
+    attributes={"age": rng.integers(5, 80, size=n)},
+    groups={"household": ..., "workplace": ...},   # -1 = non-member
+    coordinates=rng.uniform(0.0, 10.0, size=(n, 2)),
+    zone_ids=np.repeat(["ZoneA", "ZoneB", "ZoneC", "ZoneD"], 50),
+)
+pop = Population.from_synthetic(synthpop_object)   # any object with to_dataframe() + n_individuals
+pop = Population.from_dataframe(df)                # pandas/GeoDataFrame (geometry -> coords, CRS-aware)
+```
+
+**Mixing models** (constructor `mixing=`): `WellMixed(frequency_dependent=True)`,
+`GroupMixing("household", denominator="n"|"n_minus_1")`,
+`SpatialKernelMixing(...)`, `MobilityMatrixMixing(matrix)`,
+`NetworkMixing(graph)`, and `MultiLayerMixing([("household",
+GroupMixing("household"), 0.5), ...])` (layer, mixing model, weight).
+
+**Dwell times** (per-stage non-exponential durations): pass e.g.
+`SIR(recovery_dwell=GammaDwell(mean=6.0, shape=3))` — options: `FixedDwell(duration=)` ,
+`ExponentialDwell(rate=)` (memoryless, matches ODE/CTMC), `GammaDwell(mean=, shape=)`,
+`WeibullDwell(scale=, shape=)`, `CallableDwell(fn)`.
+
+**IBM interventions** (constructor `interventions=[...]`):
+
+```python
+from epimodels.ibm import (ParameterIntervention, LayerIntervention,
+                           IsolationIntervention, VaccinationIntervention)
+
+ParameterIntervention("beta", start=10, end=40, factor=0.4)  # or new_value=
+LayerIntervention("school", start=15, end=60, factor=0.0)    # e.g. school closure
+IsolationIntervention(start=10, end=40, effectiveness=0.6, compliance=0.8,
+                      filter_fn=lambda pop: pop.attributes["age"] > 60)
+VaccinationIntervention(start=5, fraction=0.3)               # pulse; or rate= continuous
+```
+
+**Custom IBM models**: subclass `IBMModel`, set `state_variables`/`parameters`/
+`model_type`, and implement `transmission_rules() -> list[TransmissionRule]` and
+`progression_rules() -> list[ProgressionRule]` (dwell-based). Optional hooks:
+`initialize_states`, `on_step`.
 
 ### SDE (demographic noise)
 
@@ -229,6 +337,8 @@ Rules:
 - **CTMC**: subclass `CTMCModel`, define `events` (OrderedDict name->description),
   `transitions()` -> int matrix `(n_vars, n_events)`, and
   `propensity(params, state)` -> array `(n_events,)`.
+- **IBM**: subclass `IBMModel` — see the Individual-Based Models section above
+  (`transmission_rules()` / `progression_rules()`).
 - **R0**: use `BetaGammaR0Mixin` (R0 = beta/gamma), `BetaRR0Mixin` (beta/r), or
   define your own `R0` property. Return `None` when params are unset.
 - Never mutate input `params`; `N = totpop` is injected automatically — do not
@@ -481,6 +591,12 @@ reconstruct them.
 - **`to_dataframe`/plot ImportError** — install extras: `epimodels[dataframe]`,
   `epimodels[plot]`.
 - **Stochastic runs differ** — always pass `seed=` for reproducibility.
+- **IBM inits** — integer individual counts per state variable, order of
+  `model.state_variables`; `summary()` keys differ from ODE models
+  (`peak_I_mean`, `extinction_probability`, `peak_I_ci` instead of `peak_I`).
+- **Contact matrices must be reciprocal** — run `check_reciprocity` /
+  `enforce_reciprocity` from `epimodels.tools.contact_matrix` before using a
+  matrix in `AgeStructuredSEIR`.
 
 ## Verification
 
