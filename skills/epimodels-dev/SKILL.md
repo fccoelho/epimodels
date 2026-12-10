@@ -3,13 +3,20 @@ name: epimodels-dev
 description: |
   Guide for building, simulating, and analyzing epidemiological models with the epimodels Python library. Covers choosing built-in models (SIR, SEIR, SEQIAHR, multi-strain, vector-borne, age-structured, individual-based...), writing custom models, ODE/discrete/CTMC/SDE/network/IBM simulation, solver backends, parameter fitting (MLE and Bayesian DE-MCMC), R0 and symbolic analysis, Rt estimation, intervention scenarios, uncertainty ensembles, and model serialization.
   Use when: creating epidemic models, simulating disease dynamics, fitting models to incidence data, estimating R0/Rt, running intervention scenarios, uncertainty/bayesian analysis, individual-based/synthetic-population simulation, or debugging epimodels code.
-license: MIT
+version: 1.2.0
 metadata:
   version: "1.2.0"
   category: scientific-computing
   sources:
     - epimodels source (github.com/fccoelho/epimodels)
     - epimodels.readthedocs.io
+  openclaw:
+    homepage: https://github.com/fccoelho/epimodels
+    emoji: "\U0001F9A0"
+    os: ["linux", "macos"]
+    requires:
+      bins:
+        - python3
 ---
 
 # Epidemiological Modeling with epimodels
