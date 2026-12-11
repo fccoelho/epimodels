@@ -463,8 +463,10 @@ class HuberLoss(LossFunction):
     """
     Huber loss - robust to outliers.
 
-    L = 0.5 * (y - ŷ)²  if |y - ŷ| ≤ δ
-    L = δ * (|y - ŷ| - 0.5*δ)  otherwise
+    .. math::
+
+        L = 0.5 (y - \\hat{y})^2                \\quad \\text{if } |y - \\hat{y}| \\le \\delta
+        L = \\delta (|y - \\hat{y}| - 0.5\\delta)  \\quad \\text{otherwise}
     """
 
     def __init__(self, delta: float = 1.0):

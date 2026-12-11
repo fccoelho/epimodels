@@ -75,6 +75,7 @@ Contents
    stochastic
    sde
    network
+   ibm
    scenarios
    rt
    phase_space
@@ -153,6 +154,7 @@ Continuous Models (ODE-based)
   - :class:`~epimodels.continuous.models.SIRSNonAutonomous` - SIRS with time-dependent parameters
   - :class:`~epimodels.continuous.models.NeipelHeterogeneousSIR` - Heterogeneous susceptibility
   - :class:`~epimodels.continuous.models.EbolaSEIHFRV` - Ebola with hospital and funeral transmission
+  - :class:`~epimodels.continuous.age_structured.AgeStructuredSEIR` - Age-structured SEIR with maternally-immune compartment and contact matrices
 
 Discrete Models (Difference equations)
   - :class:`~epimodels.discrete.models.SIR` - Susceptible-Infectious-Removed
@@ -177,6 +179,15 @@ Network Models (event-driven, graph-based)
   - :class:`~epimodels.network.NetworkSIR` - SIR on networkx graphs, adjacency dicts or matrices
   - :class:`~epimodels.network.NetworkSIS` - SIS on networks (infection can become endemic)
 
+Individual-Based Models (explicit individuals)
+  - :class:`~epimodels.ibm.SIR` - Individual-based SIR
+  - :class:`~epimodels.ibm.SIS` - Individual-based SIS
+  - :class:`~epimodels.ibm.SIRS` - Individual-based SIRS (waning immunity)
+  - :class:`~epimodels.ibm.SEIR` - Individual-based SEIR (with latent period)
+  - :class:`~epimodels.ibm.SEQIAHR` - Individual-based COVID-like model with quarantine
+  - :class:`~epimodels.ibm.Population` - Individuals with attributes, groups, coordinates and zones
+  - :class:`~epimodels.ibm.MultiLayerMixing` - Weighted household/workplace/spatial/network mixing layers
+
 Stochastic Differential Equations
   - :class:`~epimodels.sde.SDEModel` - Demographic-noise SDE wrapper for any continuous model
 
@@ -200,6 +211,13 @@ Registry and Serialization
   - :func:`~epimodels.registry.list_models` - List registered models
   - :func:`~epimodels.io.save_model` / :func:`~epimodels.io.load_model` - JSON/YAML model files
 
+Tools
+-----
+
+  - :func:`~epimodels.tools.contact_matrix.polymod_like_contact_matrix` - POLYMOD-shaped contact matrix satisfying detailed balance
+  - :func:`~epimodels.tools.contact_matrix.aggregate_contact_matrix` - Pool a matrix onto a coarser age grid
+  - :mod:`~epimodels.tools.phase` - Phase space tools (time delay embedding, mutual information, Cao's method)
+
 Fitting Module
 --------------
   - :class:`~epimodels.fitting.ModelFitter` - Full-featured parameter fitter
@@ -215,32 +233,32 @@ Common Methods
 All models inherit from :class:`~epimodels.BaseModel` and share these methods:
 
 =======================================  =====================================================
-Method                                  Description
+Method                                   Description
 =======================================  =====================================================
-``__call__(inits, trange, N, params)``  Run the simulation
-``simulate(...)``                       Run and return the model (chainable)
-``fit(data, params, ...)``              Fit to data (``method="mle"`` or ``"bayes"``)
-``plot_traces()``                       Plot simulation results
-``to_dataframe()``                      Export to pandas DataFrame
-``to_dict()``                           Get a copy of traces
-``summary()``                           Get epidemic statistics
-``copy()``                              Create a model copy
-``reset()``                             Clear simulation results
-``R0``                                  Basic reproduction number (property)
-``diagram``                             Mermaid compartment diagram (property)
+``__call__(inits, trange, N, params)``   Run the simulation
+``simulate(...)``                        Run and return the model (chainable)
+``fit(data, params, ...)``               Fit to data (``method="mle"`` or ``"bayes"``)
+``plot_traces()``                        Plot simulation results
+``to_dataframe()``                       Export to pandas DataFrame
+``to_dict()``                            Get a copy of traces
+``summary()``                            Get epidemic statistics
+``copy()``                               Create a model copy
+``reset()``                              Clear simulation results
+``R0``                                   Basic reproduction number (property)
+``diagram``                              Mermaid compartment diagram (property)
 =======================================  =====================================================
 
 Stochastic models (CTMC) also provide:
 
 =======================================  =====================================================
-Method                                  Description
+Method                                   Description
 =======================================  =====================================================
-``get_mean()``                          Mean trajectory across replicates
-``get_variance()``                      Variance across replicates
-``get_quantiles(q)``                    Quantile trajectories
-``get_replicate(i)``                    Single replicate as dict
-``get_event_times(event)``              Event occurrence times
-``to_dataframe(replicate=i)``           DataFrame of specific replicate
+``get_mean()``                           Mean trajectory across replicates
+``get_variance()``                       Variance across replicates
+``get_quantiles(q)``                     Quantile trajectories
+``get_replicate(i)``                     Single replicate as dict
+``get_event_times(event)``               Event occurrence times
+``to_dataframe(replicate=i)``            DataFrame of specific replicate
 =======================================  =====================================================
 
 

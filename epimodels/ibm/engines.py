@@ -392,7 +392,7 @@ class IBMEngine(ABC):
 
     Subclasses implement :meth:`run` to simulate one replicate trajectory of an
     :class:`~epimodels.ibm.base.IBMModel` on a :class:`Population` with a given
-    :class:`MixingModel` and sequence of :class:`IBMIntervention`s.
+    :class:`MixingModel` and a sequence of :class:`IBMIntervention` objects.
     """
 
     @abstractmethod
@@ -422,6 +422,7 @@ class DiscreteTimeEngine(IBMEngine):
 
     Advances simulation time in fixed steps ``dt`` (clamping the final step to
     ``tf``). At each step:
+
     1. Applies active interventions (parameter overrides, layer scaling, isolation).
     2. Computes per-individual forces of infection :math:`\\lambda_i(t)` via ``mixing``
        and infects susceptibles with exact step probability :math:`1 - e^{-\\lambda_i \\Delta t}`

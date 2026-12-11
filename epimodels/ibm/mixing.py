@@ -337,6 +337,7 @@ class SpatialKernelMixing(MixingModel):
     Distance-decay spatial mixing over real geographic or planar coordinates.
 
     Supports both:
+
     - **Individual-level** coordinates (``use_zones=False``): uses a ``cKDTree``
       (exact Euclidean or exact 3D unit-sphere chord query for Haversine km)
       when ``cutoff`` is given, producing a sparse CSR weight matrix.

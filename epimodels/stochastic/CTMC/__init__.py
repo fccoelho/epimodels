@@ -5,7 +5,8 @@ This module provides stochastic epidemic models based on CTMCs,
 solved using the Gillespie Stochastic Simulation Algorithm (SSA)
 and related methods.
 
-Usage:
+Usage::
+
     from epimodels.stochastic.CTMC import SIR, GillespieSolver
 
     model = SIR()

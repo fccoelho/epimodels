@@ -28,7 +28,7 @@
 
 ## Features
 
-- **27 model classes** across continuous, discrete and stochastic (CTMC) families (SIR, SIS, SIRS, SEIR, SEQIAHR, multi-strain, vector-borne, and more)
+- **38 model classes** across continuous, discrete, stochastic (CTMC), network and individual-based families (SIR, SIS, SIRS, SEIR, SEQIAHR, multi-strain, vector-borne, age-structured, and more)
 - **Model registry** -- `get_model("SIR", family="continuous")`, string-based lookup across all families
 - **Model fitting** -- parameter estimation from observed data with 7 loss functions and 4 optimizers, plus a one-call `model.fit(...)` sugar API
 - **Bayesian inference** -- DE-MCMC posterior sampling with normal/Poisson/negative-binomial observation models
@@ -37,6 +37,7 @@
 - **Rt estimation** -- Cori/EpiEstim-style time-varying reproduction number from incidence data
 - **SDE models** -- stochastic differential equation versions of any continuous model (JAX backend)
 - **Network models** -- event-driven SIR/SIS on networkx graphs, adjacency dicts or matrices
+- **Individual-based models** -- explicit-individual SIR/SIS/SIRS/SEIR/SEQIAHR with synthetic populations, spatial mixing, transmission trees and targeted interventions
 - **Model serialization** -- save/load model specs (and traces) to JSON/YAML
 - **Symbolic analysis** -- R0 computation, equilibrium finding, stability analysis, sensitivity analysis
 - **Multiple solvers** -- scipy (CPU) and diffrax/JAX (GPU) backends with a unified interface
@@ -54,7 +55,9 @@ Optional extras:
 ```bash
 pip install epimodels[plot]       # matplotlib plotting
 pip install epimodels[dataframe]  # pandas DataFrame support
-pip install epimodels[jax]        # diffrax/JAX GPU solvers
+pip install epimodels[jax]        # diffrax/JAX GPU solvers and SDEs
+pip install epimodels[network]    # network models (networkx)
+pip install epimodels[yaml]       # YAML model files
 ```
 
 ## Getting Started
@@ -133,6 +136,8 @@ print(f"R0 = {R0}")
 | `SISLogistic` | S, I | SIS with logistic population growth |
 | `SIRSNonAutonomous` | S, I, R | Time-dependent parameters (callables) |
 | `NeipelHeterogeneousSIR` | I, tau | Heterogeneous susceptibility |
+| `EbolaSEIHFRV` | S, E, I, H, F, R, V | Ebola with hospital/funeral transmission and ring vaccination |
+| `AgeStructuredSEIR` | M, S, E, I, R per age group | Age-structured SEIR with ageing, vaccination and contact matrices |
 
 ### Discrete (Difference Equations)
 
@@ -149,6 +154,20 @@ print(f"R0 = {R0}")
 | `SEIpR` | S, E, I, R | Exposed + secondary infections from R |
 | `Influenza` | 20 compartments | Age-structured (4 groups) |
 | `SEQIAHR` | S, E, I, A, H, R, C, D | COVID-like discrete version |
+
+### Individual-Based (explicit individuals)
+
+Simulate every person explicitly, coupled to synthetic populations over real
+geographic spaces. Any `Population` × `MixingModel` × engine combination
+works with all built-in models:
+
+| Model | Compartments | Key Features |
+|-------|-------------|--------------|
+| `SIR` | S, I, R | Individual-based SIR |
+| `SIS` | S, I | Infection can become endemic |
+| `SIRS` | S, I, R | Waning immunity |
+| `SEIR` | S, E, I, R | Latent period |
+| `SEQIAHR` | S, E, I, A, H, R, C, D | Quarantine, hospitalization, cumulative counters |
 
 ## Solvers
 
@@ -337,6 +356,43 @@ G = nx.barabasi_albert_graph(1000, 3, seed=0)
 model = NetworkSIR(G)
 model(5, [0, 50], {"beta": 0.3, "gamma": 0.1}, n_sims=20, seed=0)
 print(model.final_size().mean())   # mean attack rate
+model.plot_traces("I")
+```
+
+### Individual-Based Models
+
+Explicit-individual epidemic simulation with synthetic populations, spatial
+mixing and transmission trees. Two engines are interchangeable: a vectorized
+discrete-time stepper and an exact event-driven (Gillespie) simulator:
+
+```python
+import numpy as np
+from epimodels.ibm import (
+    SIR, Population, MultiLayerMixing, GroupMixing, SpatialKernelMixing,
+    DiscreteTimeEngine, LayerIntervention,
+)
+
+rng = np.random.default_rng(0)
+pop = Population.from_arrays(
+    attributes={"age": rng.integers(0, 90, size=2000)},
+    groups={"household": np.repeat(np.arange(500), 4)},
+    coordinates=rng.uniform(0, 10, size=(2000, 2)),
+    zone_ids=np.repeat(["A", "B", "C", "D"], 500),
+)
+mixing = MultiLayerMixing([
+    ("household", GroupMixing("household"), 0.6),
+    ("spatial", SpatialKernelMixing(scale=2.0, use_zones=True), 0.4),
+])
+
+model = SIR(population=pop, mixing=mixing,
+            engine=DiscreteTimeEngine(dt=0.5),
+            interventions=[LayerIntervention("household", start=10, end=30, factor=0.5)])
+model({"I": [0, 1, 2]}, [0, 60], params={"beta": 0.6, "gamma": 0.1},
+      reps=10, seed=42, record_events=True, record_zones=True)
+
+model.summary()["attack_rate_mean"]
+model.get_zone_traces()["A"]["I"]        # per-zone prevalence
+times, rt = model.empirical_rt(window=5) # Rt from the transmission tree
 model.plot_traces("I")
 ```
 

@@ -1,10 +1,14 @@
 Getting Started
 ===============
 
-Epimodels offers a variety of deterministic models pre-implemented for Infectious disease modeling.
-These models are split into `discrete` (based of difference equations) and `continuous` (based on Ordinary differential equations).
+Epimodels offers a variety of models pre-implemented for infectious disease
+modeling. Deterministic models are split into `discrete` (based on difference
+equations) and `continuous` (based on ordinary differential equations)
+families. Beyond these, the library also ships stochastic CTMC models, SDE
+extensions, network models and individual-based models (IBM) — see the table
+of contents for the corresponding guides.
 
-The APIs exposed for both families of models is identical to facilitate use.
+The APIs exposed for all families of models are similar to facilitate use.
 
 
 Continuous models
@@ -26,7 +30,7 @@ Discrete models
 
    import epimodels.discrete.models as DM
    model = DM.SIR()
-   model(([1000, 1, 0], [0,50], 1001, {'beta': 2, 'gamma': 1}))
+   model([1000, 1, 0], [0, 50], 1001, {'beta': 2, 'gamma': 1})
    model.plot_traces()
 
 .. image:: _static/dSIR.png

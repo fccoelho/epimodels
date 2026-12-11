@@ -167,10 +167,11 @@ class GillespieSolver(CTMCSolverBase):
 
     The classic stochastic simulation algorithm that generates exact
     trajectories of the CTMC. Each step:
-      1. Compute propensities a_i for all events
-      2. Draw time to next event: tau ~ Exp(sum(a_i))
-      3. Select event j with probability a_j / sum(a_i)
-      4. Update state by transition_matrix[:, j]
+
+    1. Compute propensities a_i for all events
+    2. Draw time to next event: tau ~ Exp(sum(a_i))
+    3. Select event j with probability a_j / sum(a_i)
+    4. Update state by transition_matrix[:, j]
 
     This implementation uses np.searchsorted for O(log n) event selection
     instead of the slower multinomial sampling approach.

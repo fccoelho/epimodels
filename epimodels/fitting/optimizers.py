@@ -2,6 +2,7 @@
 Optimizers for model fitting.
 
 Provides multiple backend implementations:
+
 - ScipyOptimizer: Uses scipy.optimize
 - JAXOptimizer: Projected gradient descent (Adam/RMSProp/SGD) with
   finite-difference gradients; name kept for backward compatibility

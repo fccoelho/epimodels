@@ -70,7 +70,7 @@ class SIR(BetaGammaR0Mixin, IBMModel):
         population: Optional population or synthetic-population source.
         mixing: Optional :class:`MixingModel` (defaults to :class:`WellMixed`).
         engine: Optional :class:`IBMEngine` (defaults to :class:`DiscreteTimeEngine`).
-        interventions: Optional sequence of :class:`IBMIntervention`s.
+        interventions: Optional sequence of :class:`IBMIntervention` objects.
         recovery_dwell: Optional custom :class:`DwellTime` replacing the default
             exponential recovery rate ``gamma``.
     """

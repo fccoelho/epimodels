@@ -5,11 +5,13 @@ This module provides tools for analyzing the dynamics of epidemic models
 using phase space reconstruction techniques from nonlinear time series analysis.
 
 Main features:
+
 - Time delay embedding for phase space reconstruction
 - Mutual information calculation for optimal delay selection
 - Embedding dimension estimation using Cao's method
 
 References:
+
 1. Cao, L. (1997). Practical method for determining the minimum embedding
    dimension of a scalar time series. Physica D: Nonlinear Phenomena, 110(1-2), 43-50.
    https://doi.org/10.1016/S0167-2789(97)00118-8
