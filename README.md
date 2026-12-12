@@ -261,7 +261,8 @@ The `epimodels.fitting` module provides parameter estimation from observed epide
 
 ## Related Libraries
 
-For stochastic epidemic models check [EpiStochModels](https://github.com/fccoelho/EpiStochModels).
+- For stochastic epidemic models check [EpiStochModels](https://github.com/fccoelho/EpiStochModels).
+- For geo-referenced metapopulation and network epidemic simulations check [Epigrass](https://github.com/fccoelho/epigrass).
 
 ### Model Registry
 
