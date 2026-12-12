@@ -74,6 +74,11 @@ print(f"R0 = {model.R0}")
 print(model.summary())
 ```
 
+<p align="center">
+  <img src="docs/_static/cSIR.png" alt="Continuous SIR simulation" width="580"><br>
+  <em>Continuous SIR compartment trajectories (S, I, R) from <code>model.plot_traces()</code>.</em>
+</p>
+
 ### Parameter Fitting
 
 ```python
@@ -94,6 +99,11 @@ result = fit_model(
 print(result.best_params)
 print(result.fitted_model.summary())
 ```
+
+<p align="center">
+  <img src="docs/_static/fitting_sir.png" alt="SIR parameter fitting (MLE)" width="580"><br>
+  <em>Maximum-likelihood fit of an SIR model to noisy observed incidence data.</em>
+</p>
 
 ### Symbolic Analysis
 
@@ -285,6 +295,11 @@ print(cmp.peak("I"))
 cmp.plot("I")
 ```
 
+<p align="center">
+  <img src="docs/_static/scenarios_interventions.png" alt="Intervention scenario comparison" width="580"><br>
+  <em>Scenario comparison showing peak flattening under lockdown and vaccination interventions.</em>
+</p>
+
 ### Uncertainty Ensembles
 
 ```python
@@ -302,6 +317,11 @@ ensemble.quantiles([0.025, 0.5, 0.975])
 ensemble.plot_band("I")
 ```
 
+<p align="center">
+  <img src="docs/_static/scenarios_ensemble.png" alt="Uncertainty ensemble band" width="580"><br>
+  <em>Ensemble median trajectory with 95% quantile band across 200 parameter draws.</em>
+</p>
+
 ### Bayesian Inference
 
 ```python
@@ -315,6 +335,11 @@ result = model.fit(
 print(result.summary())
 ```
 
+<p align="center">
+  <img src="docs/_static/bayes_posterior.png" alt="Bayesian DE-MCMC posterior trace and density" width="720"><br>
+  <em>DE-MCMC posterior trace plots and marginal densities from <code>result.trace_plot()</code>.</em>
+</p>
+
 ### Rt Estimation
 
 Model-free, real-time reproduction number estimation from incidence data
@@ -327,6 +352,11 @@ result = estimate_rt(incidence, window=7, si_mean=4.0, si_sd=2.0)
 print(result.rt_mean)   # posterior mean Rt per window
 result.plot()           # Rt with 95% credible band
 ```
+
+<p align="center">
+  <img src="docs/_static/rt_sir_validation.png" alt="Time-varying reproduction number Rt" width="580"><br>
+  <em>Estimated time-varying reproduction number R<sub>t</sub> with 95% credible interval.</em>
+</p>
 
 ### Stochastic Differential Equations
 
@@ -343,6 +373,11 @@ sde.get_quantiles(0.95)
 sde.plot_traces("I")
 ```
 
+<p align="center">
+  <img src="docs/_static/sde_traces.png" alt="SDE stochastic trajectories" width="580"><br>
+  <em>Stochastic differential equation (SDE) replicate trajectories and ensemble mean.</em>
+</p>
+
 ### Network Models
 
 Event-driven SIR/SIS on contact networks (`pip install epimodels[network]`).
@@ -358,6 +393,11 @@ model(5, [0, 50], {"beta": 0.3, "gamma": 0.1}, n_sims=20, seed=0)
 print(model.final_size().mean())   # mean attack rate
 model.plot_traces("I")
 ```
+
+<p align="center">
+  <img src="docs/_static/network_sir.png" alt="Network SIR simulation" width="580"><br>
+  <em>Event-driven SIR trajectories on a Barabási–Albert contact network.</em>
+</p>
 
 ### Individual-Based Models
 
@@ -395,6 +435,11 @@ model.get_zone_traces()["A"]["I"]        # per-zone prevalence
 times, rt = model.empirical_rt(window=5) # Rt from the transmission tree
 model.plot_traces("I")
 ```
+
+<p align="center">
+  <img src="docs/_static/ibm_multilayer.png" alt="Individual-based SIR with multi-layer mixing and per-zone waves" width="760"><br>
+  <em>Multi-layer IBM simulation: ensemble 95% credible band with household intervention window (left) and per-zone epidemic waves (right).</em>
+</p>
 
 ### Saving and Loading Models
 
