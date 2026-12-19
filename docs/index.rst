@@ -105,6 +105,7 @@ Contents
    Examples/Model_Fitting_SIRSEI_Prevalence
    Examples/SEIRS_SEI_Model_Environment
    Examples/Model_Fitting_SEIRS_SEI
+   Examples/IBM_Age_Structured_SynthPop
 
 .. toctree::
    :maxdepth: 2

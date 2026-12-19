@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy as copy_module
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -766,6 +767,235 @@ class Population:
             "Expected a Population, DataFrame, GeoDataFrame, dict of arrays, or "
             "SyntheticPopulationProtocol object."
         )
+
+    # -- synthpop_br adapter ------------------------------------------------
+
+    @classmethod
+    def from_synthpop(
+        cls,
+        source: Any | None = None,
+        *,
+        individuos: Any | None = None,
+        domicilios: Any | None = None,
+        keep_attributes: Sequence[str] | None = (
+            "sexo",
+            "cor",
+            "alfabetizacao",
+            "tipo_domicilio",
+            "faixa_etaria",
+        ),
+        age_attribute: str = "age",
+        household_group: str = "household",
+        metadata: dict[str, Any] | None = None,
+    ) -> Population:
+        """
+        Build a :class:`Population` from the output of
+        `synthpop_br <https://github.com/Mosqlimate-project/synthetic-pop>`_
+        (Mosqlimate synthetic populations over IBGE Census 2022 data).
+
+        The expected schema follows the ``synthpop_br`` output tables:
+
+        - ``individuos``: ``DataFrame`` with ``individuo`` (person id),
+          ``cod_setor`` (census tract code), ``sexo`` (``"M"``/``"F"``),
+          ``idade`` (age in years), ``id_domicilio`` (dwelling id), plus
+          optional ``cor``/``alfabetizacao``/``tipo_domicilio``/``faixa_etaria``.
+        - ``domicilios``: ``GeoDataFrame`` of dwellings keyed by ``domicilio``
+          with EPSG:4326 point geometry (column ``localizacao``).
+
+        Mapping performed:
+            ``idade`` -> ``attributes[age_attribute]`` (default ``"age"``),
+            ``sexo`` -> ``attributes["sex"]``, ``id_domicilio`` ->
+            ``groups[household_group]``, ``cod_setor`` -> spatial zones, and
+            dwelling point coordinates -> ``spatial.coordinates`` joined by
+            ``id_domicilio`` (geographic CRS). Attributes listed in
+            ``keep_attributes`` are preserved verbatim.
+
+        Args:
+            source: A ``SyntheticPopulation`` object (exposing ``.individuos``
+                and ``.domicilios``), or a path to a saved population
+                (``.gpkg``; read lazily with geopandas). Optional when
+                ``individuos``/``domicilios`` are passed explicitly.
+            individuos: Individuals ``DataFrame`` (overrides ``source``).
+            domicilios: Dwellings ``GeoDataFrame`` (overrides ``source``).
+                When omitted (or geometry unavailable) a non-spatial population
+                is built.
+            keep_attributes: Individual columns to keep as attributes (use
+                ``None`` to keep none; ``idade``/``sexo`` are always mapped).
+            age_attribute: Name for the age attribute (default ``"age"``).
+            household_group: Name for the dwelling-membership group layer
+                (default ``"household"``).
+            metadata: Extra metadata merged into the population.
+
+        Returns:
+            A :class:`Population` with one individual per ``individuos`` row.
+        """
+        ind_df, dom_df, extra_meta = cls._resolve_synthpop_tables(source, individuos, domicilios)
+
+        merged_meta: dict[str, Any] = dict(extra_meta or {})
+        if metadata:
+            merged_meta.update(metadata)
+
+        columns = list(ind_df.columns)
+        for required in ("idade", "id_domicilio"):
+            if required not in columns:
+                raise ValueError(
+                    f"individuos table is missing required column '{required}'. "
+                    f"Available columns: {columns}"
+                )
+
+        n = len(ind_df)
+        if n == 0:
+            raise ValueError("individuos table is empty")
+
+        ids = (
+            _extract_column_array(ind_df, "individuo")
+            if "individuo" in columns
+            else None
+        )
+
+        attributes: dict[str, NDArray[Any]] = {
+            age_attribute: _extract_column_array(ind_df, "idade")
+        }
+        if "sexo" in columns:
+            attributes["sex"] = _extract_column_array(ind_df, "sexo")
+        for col in keep_attributes or ():
+            if col in columns and col not in ("idade", "sexo"):
+                attributes[col] = _extract_column_array(ind_df, col)
+
+        groups = {household_group: _extract_column_array(ind_df, "id_domicilio")}
+
+        zone_ids: Any | None = None
+        if "cod_setor" in columns:
+            zone_ids = _extract_column_array(ind_df, "cod_setor")
+
+        coords: NDArray[np.float64] | None = None
+        crs: str | None = None
+        if dom_df is not None:
+            coords, crs = cls._join_synthpop_coordinates(ind_df, dom_df)
+
+        return cls.from_arrays(
+            n,
+            ids=ids,
+            attributes=attributes,
+            groups=groups,
+            coordinates=coords,
+            zone_ids=zone_ids,
+            crs=crs,
+            metadata=merged_meta or None,
+        )
+
+    @staticmethod
+    def _resolve_synthpop_tables(
+        source: Any,
+        individuos: Any | None,
+        domicilios: Any | None,
+    ) -> tuple[Any, Any | None, dict[str, Any] | None]:
+        """Resolve the individuos/domicilios tables from ``source`` or explicit args."""
+        if individuos is not None:
+            extra_meta = None
+            if source is not None and hasattr(source, "metadata") and isinstance(
+                source.metadata, Mapping
+            ):
+                extra_meta = dict(source.metadata)
+            return individuos, domicilios, extra_meta
+
+        if source is None:
+            raise ValueError(
+                "Provide either a synthpop_br SyntheticPopulation (or path) as "
+                "'source', or explicit 'individuos'/'domicilios' tables"
+            )
+
+        if isinstance(source, (str, Path)):
+            return Population._read_synthpop_file(source)
+
+        ind = getattr(source, "individuos", None)
+        dom = getattr(source, "domicilios", None)
+        if ind is None:
+            raise TypeError(
+                f"source of type {type(source).__name__} has no 'individuos' attribute; "
+                "expected a synthpop_br SyntheticPopulation, a file path, or explicit "
+                "individuos/domicilios tables"
+            )
+        extra_meta = None
+        src_meta = getattr(source, "metadata", None)
+        if isinstance(src_meta, Mapping):
+            extra_meta = dict(src_meta)
+        return ind, dom, extra_meta
+
+    @staticmethod
+    def _read_synthpop_file(path: str | Path) -> tuple[Any, Any | None, dict[str, Any] | None]:
+        """Read a saved synthpop_br population (currently GeoPackage ``.gpkg``)."""
+        path = Path(path)
+        suffix = path.suffix.lower()
+        if suffix != ".gpkg":
+            raise ValueError(
+                f"Only .gpkg paths are auto-loaded; for '{suffix}' files pass the "
+                "individuos/domicilios tables explicitly (see "
+                "synthpop_br.SyntheticPopulation.save_population)"
+            )
+        if not path.exists():
+            raise FileNotFoundError(f"Synthetic population file not found: {path}")
+        try:
+            import geopandas as gpd  # type: ignore[import-untyped]
+        except ImportError as exc:
+            raise ImportError(
+                "geopandas is required to read synthpop_br GeoPackage files. "
+                "Install with: pip install geopandas"
+            ) from exc
+        individuos = gpd.read_file(path, layer="individuos")
+        domicilios = gpd.read_file(path, layer="domicilios")
+        return individuos, domicilios, {"source_file": str(path)}
+
+    @staticmethod
+    def _join_synthpop_coordinates(
+        individuos: Any, domicilios: Any
+    ) -> tuple[NDArray[np.float64] | None, str | None]:
+        """Map dwelling point coordinates onto individuals via ``id_domicilio``."""
+        dom_columns = list(domicilios.columns)
+        if "domicilio" not in dom_columns:
+            return None, None
+
+        geometry_col = None
+        for candidate in ("localizacao", "geometry"):
+            if candidate in dom_columns:
+                geometry_col = candidate
+                break
+        if geometry_col is None:
+            return None, None
+        coords_dom, crs_obj = _extract_geometry_coords(domicilios, geometry_col)
+        if coords_dom is None:
+            return None, None
+
+        dwelling_ids = np.asarray(_extract_column_array(domicilios, "domicilio"))
+        person_ids = np.asarray(_extract_column_array(individuos, "id_domicilio"))
+
+        # Map dwelling id -> row index (values are ints per the synthpop_br schema)
+        order = np.argsort(dwelling_ids, kind="stable")
+        sorted_ids = dwelling_ids[order]
+        pos = np.searchsorted(sorted_ids, person_ids)
+        pos_clipped = np.clip(pos, 0, sorted_ids.size - 1)
+        matched = sorted_ids[pos_clipped] == person_ids
+
+        coords = np.full((len(person_ids), 2), np.nan, dtype=np.float64)
+        if matched.any():
+            coords[matched] = coords_dom[order[pos_clipped[matched]]]
+        if not matched.all():
+            import warnings
+
+            warnings.warn(
+                f"{int((~matched).sum())} individuals have no matching dwelling in "
+                "domicilios (id_domicilio not found); their coordinates are missing "
+                "and spatial mixing layers will not be built. Falling back to a "
+                "non-spatial population.",
+                UserWarning,
+                stacklevel=2,
+            )
+            return None, None
+
+        crs_str = str(crs_obj) if crs_obj is not None else None
+        if crs_str is None:
+            crs_str = str(getattr(domicilios, "crs", None) or "EPSG:4326")
+        return coords, crs_str
 
     # -- attribute & group helpers -----------------------------------------
 

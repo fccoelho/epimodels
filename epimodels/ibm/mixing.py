@@ -23,6 +23,8 @@ from epimodels.ibm.population import (
     Population,
     pairwise_distances,
 )
+from epimodels.tools.contact_matrix import DEFAULT_AGE_BOUNDS, polymod_like_contact_matrix
+from epimodels.tools.contact_matrix import enforce_reciprocity as _enforce_reciprocity
 
 __all__ = [
     "MixingModel",
@@ -32,6 +34,7 @@ __all__ = [
     "MobilityMatrixMixing",
     "NetworkMixing",
     "MultiLayerMixing",
+    "AgeContactMatrixMixing",
 ]
 
 
@@ -1003,3 +1006,272 @@ class MultiLayerMixing(MixingModel):
             target_idx, population, state, infectious_weights, beta, t, rng
         )
         return infector, chosen_name
+
+
+class AgeContactMatrixMixing(MixingModel):
+    """
+    Age-structured mixing driven by an ``(A, A)`` age-group contact matrix.
+
+    The individual-based counterpart of the force of infection used by
+    :class:`~epimodels.continuous.age_structured.AgeStructuredSEIR`:
+
+    .. math::
+
+        \\lambda_i = w \\cdot \\beta \\cdot s_i \\cdot
+                     \\sum_j C_{a_i j} \\, \\frac{W_j}{N_j}
+
+    where :math:`a_i` is the age-group index of individual :math:`i` (ages are
+    binned with ``age_bounds``), :math:`W_j` the total infectious weight in
+    group :math:`j` and :math:`N_j` its actual size in the population.
+
+    Args:
+        contact_matrix: ``(A, A)`` array of per-capita contact rates, where
+            ``A = len(age_bounds)``. When ``None`` (default) a parametric
+            POLYMOD-shaped matrix is generated with
+            :func:`~epimodels.tools.contact_matrix.polymod_like_contact_matrix`
+            using the population's actual age-group sizes, so it is reciprocal
+            by construction for the demography being simulated.
+        age_bounds: Strictly increasing lower age edges in years; the last
+            group is open-ended (defaults to
+            :data:`~epimodels.tools.contact_matrix.DEFAULT_AGE_BOUNDS`).
+        age_attribute: Name of the ``population.attributes`` entry holding
+            individual ages in years (default ``"age"``).
+        weight: Layer weight multiplier.
+        enforce_reciprocity: If ``True`` (default), a user-supplied matrix is
+            reconciled with the actual age-group sizes via
+            :func:`~epimodels.tools.contact_matrix.enforce_reciprocity` so that
+            ``N_i C_ij == N_j C_ji`` holds exactly.
+        name: Layer name for multi-layer compositions and event logs.
+    """
+
+    def __init__(
+        self,
+        contact_matrix: NDArray[np.floating] | None = None,
+        age_bounds: Sequence[float] = DEFAULT_AGE_BOUNDS,
+        age_attribute: str = "age",
+        weight: float = 1.0,
+        enforce_reciprocity: bool = True,
+        name: str = "age_contacts",
+    ) -> None:
+        bounds = tuple(float(a) for a in age_bounds)
+        if len(bounds) < 2:
+            raise ValueError(f"age_bounds must define at least one group, got {bounds}")
+        if any(b2 <= b1 for b1, b2 in zip(bounds, bounds[1:], strict=False)):
+            raise ValueError(f"age_bounds must be strictly increasing, got {bounds}")
+        if weight < 0:
+            raise ValueError(f"weight must be non-negative, got {weight}")
+        self.age_bounds: tuple[float, ...] = bounds
+        self.n_ages: int = len(bounds)
+        self.age_attribute = age_attribute
+        self.weight = float(weight)
+        self.enforce_reciprocity = enforce_reciprocity
+        self.name = name
+
+        self._user_matrix: NDArray[np.float64] | None = None
+        if contact_matrix is not None:
+            mat = np.asarray(contact_matrix, dtype=np.float64)
+            if mat.shape != (self.n_ages, self.n_ages):
+                raise ValueError(
+                    f"contact_matrix must have shape ({self.n_ages}, {self.n_ages}) to "
+                    f"match age_bounds, got {mat.shape}"
+                )
+            self._user_matrix = mat
+
+        # Cache populated by prepare()
+        self._cached_pop_id: int | None = None
+        self._cached_n: int = 0
+        self._matrix: NDArray[np.float64] | None = None
+        self._group_idx: NDArray[np.int64] | None = None
+        self._group_sizes: NDArray[np.float64] | None = None
+
+    def _effective_weight(self, layer_multipliers: Mapping[str, float] | None) -> float:
+        mult = 1.0 if layer_multipliers is None else float(layer_multipliers.get(self.name, 1.0))
+        return self.weight * mult
+
+    @property
+    def is_prepared(self) -> bool:
+        """Whether :meth:`prepare` has resolved ages and the contact matrix."""
+        return self._matrix is not None and self._group_sizes is not None
+
+    def prepare(self, population: Population) -> None:
+        """
+        Bin individual ages and resolve the contact matrix against the
+        population's actual age-group sizes (cached per population).
+        """
+        pop_key = id(population)
+        if self._cached_pop_id == pop_key and self._cached_n == population.n_individuals:
+            return
+
+        if self.age_attribute not in population.attributes:
+            raise ValueError(
+                f"AgeContactMatrixMixing requires a population attribute named "
+                f"'{self.age_attribute}' with individual ages in years. Available "
+                f"attributes: {sorted(population.attributes)}"
+            )
+        ages = np.asarray(population.attributes[self.age_attribute], dtype=np.float64)
+        if ages.shape != (population.n_individuals,):
+            raise ValueError(
+                f"Attribute '{self.age_attribute}' has shape {ages.shape}, expected "
+                f"({population.n_individuals},)"
+            )
+        if np.isnan(ages).any():
+            raise ValueError(
+                f"Attribute '{self.age_attribute}' contains NaN ages; every individual "
+                "needs a known age for age-structured mixing"
+            )
+
+        # Bin ages: np.digitize with right=False sends ages equal to an interior
+        # bound to the higher group; the last group is open-ended.
+        group_idx = np.digitize(
+            ages, np.asarray(self.age_bounds[1:], dtype=np.float64), right=False
+        ).astype(np.int64)
+        group_idx = np.clip(group_idx, 0, self.n_ages - 1)
+
+        sizes = np.bincount(group_idx, minlength=self.n_ages).astype(np.float64)
+        if self._user_matrix is None:
+            # Parametric POLYMOD-shaped matrix; empty groups only shape the
+            # affinity structure, so substitute 1 to keep the generator happy.
+            matrix = polymod_like_contact_matrix(self.age_bounds, np.maximum(sizes, 1.0))
+            matrix = np.asarray(matrix, dtype=np.float64)
+        elif self.enforce_reciprocity:
+            if np.any(sizes <= 0.0):
+                empty = [i for i, s in enumerate(sizes) if s <= 0.0]
+                raise ValueError(
+                    f"Cannot enforce reciprocity: age groups {empty} are empty in this "
+                    "population. Use coarser age_bounds (see "
+                    "epimodels.tools.contact_matrix.aggregate_contact_matrix) or set "
+                    "enforce_reciprocity=False."
+                )
+            matrix = np.asarray(_enforce_reciprocity(self._user_matrix, sizes), dtype=np.float64)
+        else:
+            matrix = self._user_matrix
+
+        self._matrix = matrix
+        self._group_idx = group_idx
+        self._group_sizes = sizes
+        self._cached_pop_id = pop_key
+        self._cached_n = population.n_individuals
+
+    def next_generation_matrix(
+        self, group_sizes: NDArray[np.floating] | None = None
+    ) -> NDArray[np.float64]:
+        """
+        Next-generation operator :math:`K_{ij} = N_i C_{ij} / N_j`.
+
+        The basic reproduction number is ``rho(K) * beta / gamma`` where
+        ``rho`` is the spectral radius. The operator is generally **not
+        symmetric**; compute its spectral radius with
+        :func:`numpy.linalg.eigvals`, never ``eigvalsh``.
+
+        Args:
+            group_sizes: Optional length-``A`` group sizes; defaults to the
+                sizes cached by :meth:`prepare` (i.e. from the last run).
+
+        Raises:
+            ValueError: If no population has been prepared and no explicit
+                sizes are given.
+        """
+        if group_sizes is not None:
+            sizes = np.asarray(group_sizes, dtype=np.float64)
+            if sizes.shape != (self.n_ages,):
+                raise ValueError(
+                    f"group_sizes must have shape ({self.n_ages},), got {sizes.shape}"
+                )
+            matrix = (
+                self._matrix
+                if self._matrix is not None
+                else (
+                    self._user_matrix
+                    if self._user_matrix is not None
+                    else None
+                )
+            )
+            if matrix is None:
+                raise ValueError(
+                    "No contact matrix available: supply contact_matrix= or call "
+                    "prepare(population) first"
+                )
+        else:
+            if self._matrix is None or self._group_sizes is None:
+                raise ValueError(
+                    "No age-group sizes available: attach a population and run the "
+                    "model (or call prepare) before computing the next-generation matrix"
+                )
+            sizes = self._group_sizes
+            matrix = self._matrix
+
+        occupied = sizes > 0.0
+        ratio = np.zeros((self.n_ages, self.n_ages), dtype=np.float64)
+        np.divide(
+            sizes[:, None], sizes[None, :], out=ratio, where=occupied[None, :] & occupied[:, None]
+        )
+        return np.asarray(matrix * ratio, dtype=np.float64)
+
+    def force_of_infection(
+        self,
+        population: Population,
+        state: NDArray[np.int8],
+        infectious_weights: NDArray[np.float64],
+        beta: float | NDArray[np.float64],
+        t: float,
+        layer_multipliers: Mapping[str, float] | None = None,
+    ) -> NDArray[np.float64]:
+        n = population.n_individuals
+        eff_w = self._effective_weight(layer_multipliers)
+        if eff_w <= 0.0 or not np.any(infectious_weights > 0.0):
+            return np.zeros(n, dtype=np.float64)
+
+        self.prepare(population)
+        assert self._matrix is not None
+        assert self._group_idx is not None
+        assert self._group_sizes is not None
+
+        group_load = np.bincount(
+            self._group_idx, weights=infectious_weights, minlength=self.n_ages
+        ).astype(np.float64)
+        pressure_per_group = np.divide(
+            group_load,
+            self._group_sizes,
+            out=np.zeros(self.n_ages, dtype=np.float64),
+            where=self._group_sizes > 0.0,
+        )
+        pressure = self._matrix @ pressure_per_group
+        susc = population.susceptibility_array()
+        return np.asarray(eff_w * beta * susc * pressure[self._group_idx], dtype=np.float64)
+
+    def sample_infector(
+        self,
+        target_idx: int,
+        population: Population,
+        state: NDArray[np.int8],
+        infectious_weights: NDArray[np.float64],
+        beta: float | NDArray[np.float64],
+        t: float,
+        rng: np.random.Generator,
+        layer_multipliers: Mapping[str, float] | None = None,
+    ) -> tuple[int, str]:
+        self.prepare(population)
+        assert self._matrix is not None
+        assert self._group_idx is not None
+
+        group_load = np.bincount(
+            self._group_idx, weights=infectious_weights, minlength=self.n_ages
+        ).astype(np.float64)
+        a_target = int(self._group_idx[target_idx])
+        group_weights = self._matrix[a_target] * group_load
+        src_group = _pick_from_weights(
+            np.arange(self.n_ages, dtype=np.int64), group_weights, rng
+        )
+        if src_group < 0:
+            return -1, self.name
+
+        members = np.flatnonzero(
+            (self._group_idx == src_group) & (infectious_weights > 0.0)
+        )
+        members = members[members != target_idx]
+        if members.size == 0:
+            return -1, self.name
+        chosen = _pick_from_weights(
+            members.astype(np.int64), infectious_weights[members], rng
+        )
+        return chosen, self.name

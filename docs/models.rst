@@ -361,6 +361,38 @@ matrix, the calibration of :math:`R_0`, a routine vaccination programme and what
 happens when it is interrupted — and :doc:`custom_models` for the compartment
 conventions used by hand-written models.
 
+Individual-based age-structured models
+--------------------------------------
+The IBM sub-package (:mod:`epimodels.ibm`) simulates epidemics at the level of
+individual people rather than compartment counts. Its age-structured models,
+:class:`~epimodels.ibm.age_structured.AgeStructuredSIR` and
+:class:`~epimodels.ibm.age_structured.AgeStructuredSEIR`, resolve the same
+force of infection as the MSEIR model above,
+
+.. math:: \lambda_i = \beta \sum_j C_{a_i j} \frac{I_j}{N_j},
+
+but per *person*: individual :math:`i`'s age group :math:`a_i`, household and
+census tract come from the population itself, so ages, dwellings and geography
+drive transmission directly. Populations parameterized by the Mosqlimate
+`synthpop_br <https://github.com/Mosqlimate-project/synthetic-pop>`_ generator
+load with :meth:`~epimodels.ibm.population.Population.from_synthpop`, and both
+models calibrate :math:`\beta` through the next-generation operator
+:math:`K_{ij} = N_i C_{ij}/N_j` with ``scale_beta_for_r0``.
+
+.. code-block:: python
+
+    from epimodels.ibm import AgeStructuredSIR, EventDrivenEngine, Population
+
+    population = Population.from_synthpop("oiapoque.gpkg")
+    model = AgeStructuredSIR(population=population, engine=EventDrivenEngine())
+    beta = model.scale_beta_for_r0(1.8, gamma=0.2)
+    model({"I": [0, 1, 2]}, [0, 120], params={"beta": beta, "gamma": 0.2}, seed=42)
+
+See :doc:`Examples/IBM_Age_Structured_SynthPop` for a worked example on a
+synthetic population of Oiapoque (AP) generated with synthpop_br — contact
+matrix construction, calibration, age-stratified attack rates and an
+age-targeted vaccination campaign.
+
 References
 ==========
 

@@ -59,7 +59,7 @@ _BUILTIN_MODULES: dict[str, list[str]] = {
     "discrete": ["epimodels.discrete.models"],
     "stochastic": ["epimodels.stochastic.CTMC.models"],
     "network": ["epimodels.network"],
-    "ibm": ["epimodels.ibm.models"],
+    "ibm": ["epimodels.ibm.models", "epimodels.ibm.age_structured"],
 }
 
 _REGISTRY: dict[str, dict[str, type[BaseModel]]] = {}

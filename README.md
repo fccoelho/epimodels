@@ -28,7 +28,7 @@
 
 ## Features
 
-- **38 model classes** across continuous, discrete, stochastic (CTMC), network and individual-based families (SIR, SIS, SIRS, SEIR, SEQIAHR, multi-strain, vector-borne, age-structured, and more)
+- **40 model classes** across continuous, discrete, stochastic (CTMC), network and individual-based families (SIR, SIS, SIRS, SEIR, SEQIAHR, multi-strain, vector-borne, age-structured, and more)
 - **Model registry** -- `get_model("SIR", family="continuous")`, string-based lookup across all families
 - **Model fitting** -- parameter estimation from observed data with 7 loss functions and 4 optimizers, plus a one-call `model.fit(...)` sugar API
 - **Bayesian inference** -- DE-MCMC posterior sampling with normal/Poisson/negative-binomial observation models
@@ -37,7 +37,7 @@
 - **Rt estimation** -- Cori/EpiEstim-style time-varying reproduction number from incidence data
 - **SDE models** -- stochastic differential equation versions of any continuous model (JAX backend)
 - **Network models** -- event-driven SIR/SIS on networkx graphs, adjacency dicts or matrices
-- **Individual-based models** -- explicit-individual SIR/SIS/SIRS/SEIR/SEQIAHR with synthetic populations, spatial mixing, transmission trees and targeted interventions
+- **Individual-based models** -- explicit-individual SIR/SIS/SIRS/SEIR/SEQIAHR on synthetic populations, with age contact matrices, dual engines (vectorized discrete-time & exact event-driven), spatial mixing, transmission trees and targeted interventions
 - **Model serialization** -- save/load model specs (and traces) to JSON/YAML
 - **Symbolic analysis** -- R0 computation, equilibrium finding, stability analysis, sensitivity analysis
 - **Multiple solvers** -- scipy (CPU) and diffrax/JAX (GPU) backends with a unified interface
@@ -441,6 +441,29 @@ model.plot_traces("I")
   <img src="docs/_static/ibm_multilayer.png" alt="Individual-based SIR with multi-layer mixing and per-zone waves" width="760"><br>
   <em>Multi-layer IBM simulation: ensemble 95% credible band with household intervention window (left) and per-zone epidemic waves (right).</em>
 </p>
+
+#### Age-structured transmission on synthpop_br populations
+
+Person-level simulation on synthetic populations parameterized by
+[synthpop_br](https://github.com/Mosqlimate-project/synthetic-pop): every
+individual carries an age, a household, a census tract and coordinates, and
+contact rates follow an age-group contact matrix built from the actual
+demography:
+
+```python
+from epimodels.ibm import AgeStructuredSIR, EventDrivenEngine, Population
+
+population = Population.from_synthpop("oiapoque.gpkg")
+model = AgeStructuredSIR(population=population, engine=EventDrivenEngine())
+beta = model.scale_beta_for_r0(1.8, gamma=0.2)
+model({"I": [0, 1, 2]}, [0, 120], params={"beta": beta, "gamma": 0.2},
+      record_events=True, seed=42)
+model.summary()
+```
+
+See the [IBM age-structured example notebook](docs/Examples/IBM_Age_Structured_SynthPop.ipynb)
+for the full walkthrough — from generating the synthetic population to
+age-targeted vaccination and per-zone outputs.
 
 ### Saving and Loading Models
 

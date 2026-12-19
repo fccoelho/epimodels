@@ -6,6 +6,7 @@ epidemiological models in ``epimodels`` and coupling them to synthetic
 populations over real geographic spaces.
 """
 
+from epimodels.ibm.age_structured import AgeStructuredSEIR, AgeStructuredSIR
 from epimodels.ibm.base import IBMModel
 from epimodels.ibm.engines import (
     DiscreteTimeEngine,
@@ -22,6 +23,7 @@ from epimodels.ibm.interventions import (
     VaccinationIntervention,
 )
 from epimodels.ibm.mixing import (
+    AgeContactMatrixMixing,
     GroupMixing,
     MixingModel,
     MobilityMatrixMixing,
@@ -57,6 +59,8 @@ __all__ = [
     "SIRS",
     "SEIR",
     "SEQIAHR",
+    "AgeStructuredSIR",
+    "AgeStructuredSEIR",
     # Population & space
     "Population",
     "SpatialInfo",
@@ -71,6 +75,7 @@ __all__ = [
     "MobilityMatrixMixing",
     "NetworkMixing",
     "MultiLayerMixing",
+    "AgeContactMatrixMixing",
     # Rules & dwell times
     "DwellTime",
     "ExponentialDwell",

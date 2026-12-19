@@ -86,6 +86,16 @@ the ``"ibm"`` family, so registry and serialization machinery work unchanged:
     SEIRIBM = get_model("SEIR", family="ibm")
     model = SEIRIBM()
 
+Age-structured counterparts are provided as well:
+:class:`~epimodels.ibm.age_structured.AgeStructuredSIR` and
+:class:`~epimodels.ibm.age_structured.AgeStructuredSEIR`, in which contact
+rates follow an age-group contact matrix through
+:class:`~epimodels.ibm.mixing.AgeContactMatrixMixing`, with :math:`R_0` from
+the next-generation operator and ``scale_beta_for_r0`` calibration. See
+:doc:`Examples/IBM_Age_Structured_SynthPop` for a worked example on a
+synthetic population generated with
+`synthpop_br <https://github.com/Mosqlimate-project/synthetic-pop>`_.
+
 Populations
 -----------
 
@@ -145,6 +155,13 @@ defines the expected contract, and ``Population.from_synthetic`` accepts
 the entry point used internally when a population is passed to a model
 constructor or ``__call__``.
 
+For `synthpop_br <https://github.com/Mosqlimate-project/synthetic-pop>`_
+(Mosqlimate synthetic populations over IBGE Census 2022) there is a concrete
+adapter: ``Population.from_synthpop`` accepts the ``SyntheticPopulation``
+object, its ``individuos``/``domicilios`` tables, or a saved ``.gpkg`` path,
+mapping ``idade`` to ages, ``id_domicilio`` to households, ``cod_setor`` to
+census-tract zones and dwelling coordinates (EPSG:4326) to geographic space.
+
 Mixing models
 -------------
 
@@ -163,6 +180,20 @@ via ``sample_infector``.
       from epimodels.ibm import GroupMixing
 
       mixing = GroupMixing("household")
+
+``AgeContactMatrixMixing``
+  Age-structured mixing driven by an :math:`(A, A)` contact matrix over
+  age-group bounds — the force of infection mirrors
+  :class:`~epimodels.continuous.age_structured.AgeStructuredSEIR`,
+  :math:`\lambda_i = \beta \sum_j C_{a_i j} I_j / N_j`. Ages are read from a
+  population attribute (default ``"age"``); with no matrix given, a
+  POLYMOD-shaped one is generated for the population's actual age pyramid:
+
+  .. code-block:: python
+
+      from epimodels.ibm import AgeContactMatrixMixing
+
+      mixing = AgeContactMatrixMixing(age_bounds=(0, 20, 60))
 
 ``SpatialKernelMixing``
   Distance-decay mixing over coordinates — either between individuals
@@ -391,7 +422,8 @@ standard tooling works unchanged:
     from epimodels import get_model, list_models
     from epimodels.io import save_model, load_model
 
-    list_models()["ibm"]              # ['SIR', 'SIS', 'SIRS', 'SEIR', 'SEQIAHR']
+    list_models()["ibm"]              # ['SIR', 'SIS', 'SIRS', 'SEIR', 'SEQIAHR',
+                                      #  'AgeStructuredSIR', 'AgeStructuredSEIR']
     model = get_model("SEIR", family="ibm")()
 
     model.simulate([998, 1, 1, 0], [0, 60], 1000, {"beta": 0.5, "epsilon": 0.25, "gamma": 0.1})
