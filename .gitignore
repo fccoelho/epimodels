@@ -62,3 +62,10 @@ venv/
 
 # graphify index
 graphify-out/
+
+# Local synthpop_br data for the IBM age-structured example
+# (see docs/Examples/IBM_Age_Structured_SynthPop.ipynb, section 1)
+docs/Examples/*.gpkg
+docs/Examples/Agregados_por_setores_*.csv
+docs/Examples/1600501_OIAPOQUE.csv
+docs/Examples/AP_setores_CD2022.*
