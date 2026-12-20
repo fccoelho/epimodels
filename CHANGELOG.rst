@@ -3,6 +3,46 @@
 Changelog
 =========
 
+Version 1.7.0 (2026-12-20)
+==========================
+
+Added
+-----
+
+* **Age-structured individual-based models** --
+  ``epimodels.ibm.age_structured.AgeStructuredSIR`` and
+  ``AgeStructuredSEIR``: individual-based counterparts of the continuous
+  ``AgeStructuredSEIR`` in which every person's age drives contact rates
+  through an age-group contact matrix. ``R0`` comes from the spectral radius
+  of the next-generation operator :math:`K_{ij} = N_i C_{ij} / N_j` and
+  ``scale_beta_for_r0`` inverts it for calibration. Both models are
+  registered under family ``"ibm"``.
+* **``AgeContactMatrixMixing``** (``epimodels.ibm.mixing``): pluggable
+  age-matrix mixing layer — :math:`\lambda_i = \beta \sum_j C_{a_i j} I_j /
+  N_j` over binned ages, with a POLYMOD-shaped matrix generated against the
+  population's actual age pyramid when no matrix is supplied, reciprocity
+  enforcement for user matrices, transmission-tree attribution, and a
+  ``next_generation_matrix`` helper.
+* **``Population.from_synthpop``** (``epimodels.ibm.population``): adapter
+  for `synthpop_br <https://github.com/Mosqlimate-project/synthetic-pop>`_
+  synthetic populations (IBGE Census 2022). Accepts the ``SyntheticPopulation``
+  object, its ``individuos``/``domicilios`` tables, or a saved ``.gpkg``
+  file, mapping ages, households, census-tract zones and dwelling
+  coordinates into the IBM :class:`~epimodels.ibm.population.Population`.
+* **Executed example notebook** --
+  ``docs/Examples/IBM_Age_Structured_SynthPop.ipynb``: end-to-end walkthrough
+  on a real synthetic population of Oiapoque (AP) — 27,389 individuals across
+  80 census tracts, synthpop_br validation PASS, contact-matrix construction,
+  calibration, age-stratified attack rates and an age-targeted vaccination
+  campaign, with all plots embedded.
+
+Changed
+-------
+
+* Documentation: new IBM sub-package page (``docs/ibm.rst``), README usage
+  screenshots, Epigrass added to Related Libraries, and the ``epimodels-dev``
+  agent skill moved to the standard ``skills/`` folder
+
 Version 1.6.0 (2026-12-08)
 ==========================
 
